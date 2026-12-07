@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 2,
+  "id": "work-dashboard",
+  "name": "Work Dashboard",
+  "version": "0.1.0",
+  "description": "One panel for your day: Jira, mail, Teams, a local snapshot and Orca's own agents and automations.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "work-dashboard",
+        "title": "Work Dashboard",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:read"
+    }
+  ]
+}
