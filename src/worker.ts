@@ -10,7 +10,7 @@ import {
   refreshAccessToken,
   type GraphAuth
 } from './graph-auth'
-import type { Locale } from './i18n'
+import { t, type Locale } from './i18n'
 import type {
   ConfigInput,
   Dashboard,
@@ -68,7 +68,7 @@ let cached: Dashboard | null = null
 let cachedLocale: Locale | null = null
 /** The last UI language the panel asked for; background refreshes reuse it. */
 let lastLocale: Locale = 'en'
-let inFlight: Promise<Dashboard> | null = null
+let inFlight: { locale: Locale; promise: Promise<Dashboard> } | null = null
 let graphAccess: { token: string; expiresAt: number; appOnly: boolean } | null = null
 let pendingLogin: { deviceCode: string; expiresAt: number; auth: GraphAuth } | null = null
 
@@ -177,13 +177,36 @@ function sortItems(items: FeedItem[]): FeedItem[] {
     .slice(0, MAX_ITEMS)
 }
 
+const NO_CREDENTIALS: Credentials = {
+  jiraBaseUrl: '',
+  jiraEmail: '',
+  jiraToken: '',
+  graphToken: '',
+  graphUser: '',
+  snapshotPath: ''
+}
+
 async function collect(orca: OrcaWorkerApi, locale: Locale): Promise<Dashboard> {
-  const credentials = await loadCredentials(orca)
+  // A credential store that refuses to answer costs the cards that need it, not the dashboard.
+  let credentials: Credentials = NO_CREDENTIALS
+  try {
+    credentials = await loadCredentials(orca)
+  } catch (error) {
+    orca.log(`credentials unavailable: ${error instanceof Error ? error.message : String(error)}`)
+  }
   const results = await Promise.all(
     SOURCES.map(async (source) => {
       const signal = AbortSignal.timeout(SOURCE_TIMEOUT_MS)
+      const deadline = new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('source timed out')), {
+          once: true
+        })
+      })
+      const work = source.load(credentials, signal, locale)
+      // A source that loses the race must not surface as an unhandled rejection.
+      work.catch(() => undefined)
       try {
-        return await source.load(credentials, signal, locale)
+        return await Promise.race([work, deadline])
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         return {
@@ -206,8 +229,8 @@ async function collect(orca: OrcaWorkerApi, locale: Locale): Promise<Dashboard> 
 }
 
 async function refresh(orca: OrcaWorkerApi, locale: Locale): Promise<Dashboard> {
-  if (inFlight) return inFlight
-  inFlight = collect(orca, locale)
+  if (inFlight && inFlight.locale === locale) return inFlight.promise
+  const promise = collect(orca, locale)
     .then((dashboard) => {
       orca.panels.post('dashboard.changed', { dashboard })
       return dashboard
@@ -215,7 +238,8 @@ async function refresh(orca: OrcaWorkerApi, locale: Locale): Promise<Dashboard> 
     .finally(() => {
       inFlight = null
     })
-  return inFlight
+  inFlight = { locale, promise }
+  return promise
 }
 
 async function current(orca: OrcaWorkerApi, locale: Locale): Promise<Dashboard> {
@@ -234,21 +258,18 @@ async function configView(orca: OrcaWorkerApi): Promise<DashboardConfig> {
   const hasRefresh = Boolean(graphRefresh && graphRefresh.trim() !== '')
   const hasClient = Boolean(graphClientSecret && graphClientSecret.trim() !== '')
   const graphConnected = hasRefresh || hasClient
-  const notes: string[] = []
-  if (!jiraToken) notes.push('Jira 需要站点、邮箱和 API token')
-  if (!graphConnected && !graphAccessToken) notes.push('邮件与 Teams 需要连接 Microsoft 365')
   return {
     jiraBaseUrl: config.jiraBaseUrl,
     jiraEmail: config.jiraEmail,
     jiraTokenSet: jiraToken !== '',
     graphTokenSet: graphConnected || graphAccessToken !== '',
     graphConnected,
-    graphMode: hasClient ? 'app' : hasRefresh ? 'user' : 'none',
-    graphUser: config.graphUser || config.jiraEmail,
+    graphMode: hasRefresh ? 'user' : hasClient ? 'app' : 'none',
+    // Only app-only calls address a mailbox; delegated ones read `/me`.
+    graphUser: hasRefresh ? '' : config.graphUser || config.jiraEmail,
     snapshotPath: config.snapshotPath,
     graphTenant: config.graphTenant || envValue('TEAMS_TENANT_ID') || '',
-    graphClientId: config.graphClientId,
-    notes
+    graphClientId: config.graphClientId
   }
 }
 
@@ -315,7 +336,7 @@ async function importFromShell(orca: OrcaWorkerApi): Promise<{
   return { config: await configView(orca), imported, dashboard }
 }
 
-async function beginLogin(orca: OrcaWorkerApi): Promise<DeviceLogin> {
+async function beginLogin(orca: OrcaWorkerApi, _locale: Locale): Promise<DeviceLogin> {
   const auth = await graphAuth(orca)
   const login = await beginDeviceLogin(auth)
   pendingLogin = { deviceCode: login.deviceCode, expiresAt: login.expiresAt, auth }
@@ -328,17 +349,27 @@ async function beginLogin(orca: OrcaWorkerApi): Promise<DeviceLogin> {
   }
 }
 
-async function pollLogin(orca: OrcaWorkerApi): Promise<LoginPoll> {
-  if (!pendingLogin) return { status: 'error', message: '请先点「连接 Microsoft 365」' }
+const LOGIN_ERROR_KEYS = {
+  expired: 'login.expired',
+  declined: 'login.declined',
+  invalid: 'login.invalid'
+} as const
+
+async function pollLogin(orca: OrcaWorkerApi, locale: Locale): Promise<LoginPoll> {
+  if (!pendingLogin) return { status: 'error', message: t(locale, 'login.startFirst') }
   if (pendingLogin.expiresAt < Date.now()) {
     pendingLogin = null
-    return { status: 'error', message: '设备码已过期，请重新开始连接' }
+    return { status: 'error', message: t(locale, 'login.expired') }
   }
   const outcome = await pollDeviceLogin(pendingLogin.auth, pendingLogin.deviceCode)
-  if (outcome.status === 'pending') return { status: 'pending', message: '还在等你完成授权…' }
+  if (outcome.status === 'pending') return { status: 'pending', message: t(locale, 'settings.waiting') }
   if (outcome.status === 'error') {
     pendingLogin = null
-    return { status: 'error', message: outcome.message }
+    const key = LOGIN_ERROR_KEYS[outcome.code as keyof typeof LOGIN_ERROR_KEYS]
+    return {
+      status: 'error',
+      message: key ? t(locale, key) : t(locale, 'login.failed', { reason: outcome.detail })
+    }
   }
   await orca.secrets.set(SECRET_GRAPH_REFRESH, outcome.tokens.refreshToken)
   graphAccess = { token: outcome.tokens.accessToken, expiresAt: outcome.tokens.expiresAt, appOnly: false }
@@ -373,8 +404,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { config: await configView(orca), dashboard }
   })
   orca.panels.handle('config.importFromShell', () => importFromShell(orca))
-  orca.panels.handle('graph.beginLogin', () => beginLogin(orca))
-  orca.panels.handle('graph.pollLogin', () => pollLogin(orca))
+  orca.panels.handle('graph.beginLogin', ({ locale }) => beginLogin(orca, locale))
+  orca.panels.handle('graph.pollLogin', ({ locale }) => pollLogin(orca, locale))
   orca.panels.handle('graph.logout', () => logout(orca))
   orca.log('work-dashboard worker started')
 }

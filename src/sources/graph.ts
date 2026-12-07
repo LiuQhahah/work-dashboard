@@ -2,7 +2,7 @@
 // Both use one delegated Graph token, so a single sign-in in Settings lights up two cards.
 import { t } from '../i18n'
 import type { FeedItem } from '../protocol'
-import { getJson, parseTime, readArray, readString, stripHtml, truncate } from '../runtime'
+import { getJson, parseTime, readArray, readBoolean, readString, stripHtml, truncate } from '../runtime'
 import {
   failed,
   makeStatus,
@@ -41,7 +41,7 @@ export const mailSource: Source = {
         signal
       )
       const messages = readArray(payload, ['value'])
-      const unread = messages.filter((message) => readString(message, ['isRead']) !== 'true')
+      const unread = messages.filter((message) => readBoolean(message, ['isRead']) === false)
       const items: FeedItem[] = unread.slice(0, 12).map((message, index) => {
         const id = readString(message, ['id']) || `mail-${index}`
         const importance = readString(message, ['importance'])
@@ -64,14 +64,15 @@ export const mailSource: Source = {
           'ok',
           items.length,
           items.length > 0
-            ? t(locale, 'mail.summary', { count: items.length })
+            ? t(locale, 'mail.summary', { count: unread.length })
             : t(locale, 'mail.empty')
         ),
         items
       }
     } catch (error) {
       const status = (error as { status?: number }).status
-      if (status === 401 || status === 403) {
+      if (status === 401) return needsConfig(mailSource, locale, t(locale, 'mail.expired'))
+      if (status === 403) {
         return needsConfig(
           mailSource,
           locale,
@@ -143,7 +144,8 @@ export const teamsSource: Source = {
       }
     } catch (error) {
       const status = (error as { status?: number }).status
-      if (status === 401 || status === 403) {
+      if (status === 401) return needsConfig(teamsSource, locale, t(locale, 'teams.forbiddenUser'))
+      if (status === 403) {
         return needsConfig(
           teamsSource,
           locale,

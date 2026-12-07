@@ -56,7 +56,6 @@ export type DashboardConfig = {
   /** Not secret: shown back in the form. */
   graphTenant: string
   graphClientId: string
-  notes: string[]
 }
 
 /** What the panel shows while someone approves the device-code sign-in. */
@@ -106,9 +105,9 @@ declare module 'orca' {
       output: { config: DashboardConfig; imported: string[]; dashboard: Dashboard }
     }
     /** Starts Microsoft sign-in: shows a code the person types at the verification URL. */
-    'graph.beginLogin': { output: DeviceLogin }
+    'graph.beginLogin': { input: { locale: Locale }; output: DeviceLogin }
     /** One poll of that sign-in; `done` stores a refresh token so mail and Teams stay connected. */
-    'graph.pollLogin': { output: LoginPoll }
+    'graph.pollLogin': { input: { locale: Locale }; output: LoginPoll }
     /** Forgets the stored Microsoft refresh token. */
     'graph.logout': { output: { config: DashboardConfig } }
   }

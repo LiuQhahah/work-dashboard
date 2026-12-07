@@ -62,9 +62,11 @@ export async function beginDeviceLogin(auth: GraphAuth): Promise<DeviceLogin & {
   }
 }
 
+export type PollErrorCode = 'expired' | 'declined' | 'invalid' | 'failed'
+
 export type PollOutcome =
   | { status: 'pending' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; code: PollErrorCode; detail: string }
   | { status: 'done'; tokens: TokenSet }
 
 /** One poll of the token endpoint for a device code the person is approving. */
@@ -85,15 +87,15 @@ export async function pollDeviceLogin(
       return { status: 'pending' }
     }
     if (message.startsWith('expired_token')) {
-      return { status: 'error', message: '设备码已过期，请重新开始连接' }
+      return { status: 'error', code: 'expired', detail: message }
     }
     if (message.startsWith('authorization_declined')) {
-      return { status: 'error', message: '授权被拒绝' }
+      return { status: 'error', code: 'declined', detail: message }
     }
     if (message.startsWith('invalid_grant')) {
-      return { status: 'error', message: '授权码已失效，请重新开始连接' }
+      return { status: 'error', code: 'invalid', detail: message }
     }
-    return { status: 'error', message }
+    return { status: 'error', code: 'failed', detail: message }
   }
 }
 

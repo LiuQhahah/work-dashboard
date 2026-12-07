@@ -25,6 +25,16 @@ test('answers in the language the panel asked for', async () => {
   await worker.deactivate()
 })
 
+test('the cache follows the language of the request', async () => {
+  const host = mockHost({ storage: {}, secrets: {} })
+  const worker = await mountWorker(main, { host })
+  const english = await worker.request('dashboard.get', { locale: 'en' })
+  const chinese = await worker.request('dashboard.get', { locale: 'zh' })
+  assert.equal(english.sources[0].label, 'Orca activity')
+  assert.equal(chinese.sources[0].label, 'Orca 活动')
+  await worker.deactivate()
+})
+
 test('stores credentials in secrets and never returns them', async () => {
   const host = mockHost({ storage: {}, secrets: {} })
   const worker = await mountWorker(main, { host })

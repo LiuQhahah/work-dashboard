@@ -53,12 +53,13 @@ adapters stay declarative.
 ### Data flow
 
 1. The panel asks `dashboard.get` with its locale.
-2. The worker resolves credentials (storage → secrets → environment), then runs every adapter in
-   parallel with a 20s deadline.
+2. The worker resolves credentials (storage → secrets → environment) inside a guard, then runs
+   every adapter in parallel, racing each against a 20s deadline.
 3. Each adapter returns `{ status, items }`. A throw becomes an `error` status for that source
    alone.
-4. Items are sorted newest-first, capped at 40, and the whole payload round-trips through JSON so
-   optional fields stay absent instead of `undefined` (the host validates answers as JSON).
+4. Items are sorted newest-first and capped at 40; the panel renders the newest 25. The whole
+   payload round-trips through JSON so optional fields stay absent instead of `undefined` (the
+   host validates answers as JSON).
 5. The result is cached for 3 minutes, keyed by locale, and posted to every open panel.
 
 ### Decisions
@@ -82,11 +83,13 @@ worker prefers a refresh token, falls back to client credentials, and only then 
 one-hour token. The refresh token is rotated on every use.
 
 **Locale travels with the request.** Status lines are generated in the worker, so the worker has
-to know the language. Sending it per request beats storing it, because switching Orca's UI
-language then takes effect on the next refresh instead of on the next restart.
+to know the language. Sending it per request beats storing it: the worker never holds a stale
+language, and a request always gets its own. The panel reads Orca's locale when it mounts, so a
+language switch lands the next time the panel is opened.
 
 **Cache keyed by locale.** A cache that ignores locale serves stale text for up to three minutes
-after a language switch. The key is one string; the bug is confusing enough to be worth it.
+after a language switch. Both the finished dashboard and the in-flight collection carry the
+language that produced them, so a request in the other language starts its own run.
 
 **Fail fast on a dead source.** X was removed rather than kept as a broken card: the signed-in
 CLI route needs `x.com`, which a corporate gateway can block, and the official API needs a key
@@ -94,8 +97,8 @@ plus a monthly quota. A card that always errors is worse than no card.
 
 ### Risks
 
-- **Host API drift.** The manifest requires Orca `>=1.4.246`; the panel uses components from
-  catalog 2+. A host below that renders nothing useful.
+- **Host API drift.** The manifest requires Orca `>=1.4.248`; the panel uses `Box`, which is
+  catalog 4. A host below that renders nothing useful, and nothing checks `ui.has` at runtime.
 - **Credential lifetime.** A delegated refresh token dies on password change or a new conditional
   access policy. The card says so and points at Settings; it cannot renew itself.
 - **CLI dependency.** The Orca card shells out to `orca agent list` and `orca automations list`.
@@ -106,7 +109,7 @@ plus a monthly quota. A card that always errors is worse than no card.
 ## Verification
 
 - `orca plugin validate .` — manifest and layout.
-- `orca plugin test .` — worker, panel, adapter and i18n behaviour.
+- `orca plugin test .` — worker, panel, the Jira/Graph/snapshot adapters, and both languages.
 - `orca plugin check .` — renders the panel against the real worker.
 - `orca plugin shot` — a PNG of the loaded panel, with its runtime errors listed.
 - A live run against real Jira, Graph and Orca state before release.

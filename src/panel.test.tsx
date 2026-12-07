@@ -29,17 +29,19 @@ const config: DashboardConfig = {
   graphUser: '',
   snapshotPath: '',
   graphTenant: '',
-  graphClientId: '',
-  notes: []
+  graphClientId: ''
 }
 
-function hostFor(overrides: { refreshed?: Dashboard } = {}) {
+function hostFor(overrides: { refreshed?: Dashboard; onSave?: (input: unknown) => void } = {}) {
   return mockHost({
     requests: {
       'dashboard.get': () => dashboard,
       'dashboard.refresh': () => overrides.refreshed ?? dashboard,
       'config.get': () => config,
-      'config.save': () => ({ config, dashboard })
+      'config.save': (input: unknown) => {
+        overrides.onSave?.(input)
+        return { config, dashboard }
+      }
     }
   })
 }
@@ -75,6 +77,23 @@ test('the source table lists every source', async () => {
   await view.settled()
   assert.ok(view.find({ text: /Needs setup/ }))
   assert.ok(view.find({ text: /Warning/ }))
+  await view.unmount()
+})
+
+test('saving leaves secrets the person did not retype alone', async () => {
+  let saved: Record<string, unknown> = {}
+  const view = await mount(panel, {
+    host: hostFor({ onSave: (input) => (saved = input as Record<string, unknown>) })
+  })
+  await view.settled()
+  await view.select({ label: 'Dashboard view' }, 'settings')
+  await view.settled()
+  await view.press({ text: 'Save and refresh' })
+  // An empty field means "unchanged"; sending '' would make the worker delete the secret.
+  assert.equal('jiraToken' in saved, false)
+  assert.equal('graphToken' in saved, false)
+  assert.equal('graphClientSecret' in saved, false)
+  assert.deepEqual(view.errors, [])
   await view.unmount()
 })
 

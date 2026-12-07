@@ -1,6 +1,6 @@
 // Orca's own activity: what agents are doing right now and how the scheduled automations ran.
 // This source needs no credentials — it reads Orca's CLI on this machine.
-import { t, type Locale } from '../i18n'
+import { t, type Locale, type MessageKey } from '../i18n'
 import type { FeedItem, ItemTone } from '../protocol'
 import { execOrcaJson, readArray, readNumber, readString, truncate } from '../runtime'
 import { failed, makeStatus, type Source, type SourceResult } from './types'
@@ -10,6 +10,19 @@ const AGENT_TONES: Record<string, ItemTone> = {
   blocked: 'warning',
   waiting: 'warning',
   done: 'neutral'
+}
+
+const RUN_KEYS: Record<string, MessageKey> = {
+  running: 'orca.run.running',
+  queued: 'orca.run.queued',
+  succeeded: 'orca.run.succeeded',
+  success: 'orca.run.succeeded',
+  completed: 'orca.run.completed',
+  failed: 'orca.run.failed',
+  error: 'orca.run.failed',
+  dispatch_failed: 'orca.run.dispatch_failed',
+  skipped_precheck: 'orca.run.skipped_precheck',
+  cancelled: 'orca.run.cancelled'
 }
 
 const RUN_TONES: Record<string, ItemTone> = {
@@ -58,8 +71,8 @@ function agentItems(payload: unknown, locale: Locale): FeedItem[] {
   return items
 }
 
-async function automationItems(locale: Locale): Promise<FeedItem[]> {
-  const list = await execOrcaJson(['automations', 'list'])
+async function automationItems(locale: Locale, signal?: AbortSignal): Promise<FeedItem[]> {
+  const list = await execOrcaJson(['automations', 'list'], signal)
   const automations = readArray(list, ['automations']).slice(0, 4)
   const items: FeedItem[] = []
   for (const entry of automations) {
@@ -68,12 +81,13 @@ async function automationItems(locale: Locale): Promise<FeedItem[]> {
     const name = readString(entry, ['name']) || 'automation'
     let latest: unknown = undefined
     try {
-      const runs = await execOrcaJson(['automations', 'runs', '--id', id])
+      // One row is all this card shows; the full history is pages of CLI calls.
+      const runs = await execOrcaJson(['automations', 'runs', '--id', id, '--limit', '1'], signal)
       latest = readArray(runs, ['runs'])[0]
     } catch {
       latest = undefined
     }
-    const status = readString(latest, ['status']) || 'no runs'
+    const status = readString(latest, ['status'])
     items.push({
       id: `automation:${id}`,
       source: 'orca',
@@ -81,7 +95,14 @@ async function automationItems(locale: Locale): Promise<FeedItem[]> {
       subtitle: readString(latest, ['title']) || undefined,
       at: readNumber(latest, ['scheduledFor']),
       tone: RUN_TONES[status] ?? 'neutral',
-      meta: t(locale, 'orca.automation', { status })
+      meta: t(locale, 'orca.automation', {
+        status:
+          status === ''
+            ? t(locale, 'orca.run.none')
+            : RUN_KEYS[status]
+              ? t(locale, RUN_KEYS[status])
+              : status
+      })
     })
   }
   return items
@@ -94,14 +115,14 @@ export const orcaSource: Source = {
     if (signal.aborted) throw new Error('aborted')
     let agentsPayload: unknown
     try {
-      agentsPayload = await execOrcaJson(['agent', 'list'])
+      agentsPayload = await execOrcaJson(['agent', 'list'], signal)
     } catch (error) {
       return failed(orcaSource, locale, error)
     }
     const agents = agentItems(agentsPayload, locale)
     let automations: FeedItem[] = []
     try {
-      automations = await automationItems(locale)
+      automations = await automationItems(locale, signal)
     } catch {
       automations = []
     }

@@ -25,7 +25,7 @@ type ChildProcessModule = {
   execFile: (
     file: string,
     args: readonly string[],
-    options: { timeout?: number; maxBuffer?: number },
+    options: { timeout?: number; maxBuffer?: number; signal?: AbortSignal },
     callback: ExecFileCallback
   ) => void
 }
@@ -34,13 +34,16 @@ type ChildProcessModule = {
  * Runs `orca <args> --json` and returns the parsed `result` payload.
  * The Orca CLI is the only supported path to Orca's own state (automations, agents).
  */
-export async function execOrcaJson(args: readonly string[]): Promise<unknown> {
+export async function execOrcaJson(
+  args: readonly string[],
+  signal?: AbortSignal
+): Promise<unknown> {
   const module = (await import('node:child_process')) as unknown as ChildProcessModule
   const stdout = await new Promise<string>((resolve, reject) => {
     module.execFile(
       'orca',
       [...args, '--json'],
-      { timeout: 20000, maxBuffer: 16 * 1024 * 1024 },
+      { timeout: 20000, maxBuffer: 16 * 1024 * 1024, ...(signal ? { signal } : {}) },
       (error, out) => {
         if (error) reject(error)
         else resolve(out)
@@ -126,6 +129,16 @@ export function readString(source: unknown, path: readonly string[]): string {
     cursor = (cursor as Record<string, unknown>)[key]
   }
   return typeof cursor === 'string' ? cursor : ''
+}
+
+/** Graph sends `isRead` as a JSON boolean; `readString` would turn it into ''. */
+export function readBoolean(source: unknown, path: readonly string[]): boolean | undefined {
+  let cursor: unknown = source
+  for (const key of path) {
+    if (cursor === null || typeof cursor !== 'object') return undefined
+    cursor = (cursor as Record<string, unknown>)[key]
+  }
+  return typeof cursor === 'boolean' ? cursor : undefined
 }
 
 export function readNumber(source: unknown, path: readonly string[]): number | undefined {

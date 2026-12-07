@@ -43,6 +43,11 @@ const STATUS_TONES: Record<string, ItemTone> = {
   CREDENTIALS_EXPIRED: 'warning'
 }
 
+/** Snapshots are hand-written by other scripts, so `ok` and `Ok` must mean the same thing. */
+function normalizeStatus(value: string): string {
+  return value.trim().toUpperCase()
+}
+
 const ITEM_TONES: Record<string, ItemTone> = {
   success: 'success',
   ok: 'success',
@@ -56,15 +61,17 @@ const ITEM_TONES: Record<string, ItemTone> = {
 }
 
 function stateFor(status: string): SourceState {
-  if (status === 'CREDENTIALS_EXPIRED') return 'needs-config'
-  if (status === 'OK') return 'ok'
-  if (status === 'WARN' || status === 'WARNING') return 'warning'
+  const normalized = normalizeStatus(status)
+  if (normalized === 'CREDENTIALS_EXPIRED') return 'needs-config'
+  if (normalized === 'OK') return 'ok'
+  if (normalized === 'WARN' || normalized === 'WARNING') return 'warning'
   return 'error'
 }
 
 function statusLabel(locale: Locale, status: string): string {
-  const known = ['OK', 'WARN', 'CRITICAL', 'CREDENTIALS_EXPIRED'] as const
-  const match = known.find((entry) => entry === status)
+  const known = ['OK', 'WARN', 'WARNING', 'CRITICAL', 'CREDENTIALS_EXPIRED'] as const
+  const normalized = normalizeStatus(status)
+  const match = known.find((entry) => entry === normalized)
   return match ? t(locale, `snapshot.status.${match}`) : status || t(locale, 'snapshot.noStatus')
 }
 
@@ -199,7 +206,7 @@ function monitorItems(data: Plain, locale: Locale, generatedAt: number | undefin
 /** Turns one snapshot into the card's status and rows. Exported so tests need no file on disk. */
 export function parseSnapshot(snapshot: unknown, locale: Locale = 'en'): SourceResult {
   const data = record(snapshot)
-  const status = str(data, ['status']) || 'UNKNOWN'
+  const status = normalizeStatus(str(data, ['status']) || 'UNKNOWN')
   const generatedAt =
     num(data, ['generated_at_ms']) || Date.parse(str(data, ['generated_at'])) || undefined
   const hasGenericRows = list(data, ['items']).some((entry) => str(entry, ['title']) !== '')
@@ -219,12 +226,16 @@ export function parseSnapshot(snapshot: unknown, locale: Locale = 'en'): SourceR
 
   const state = stateFor(status)
   const attention = list(data, ['findings']).filter((entry) => /^[⚠🚨]/.test(String(entry))).length
+  // The headline carries the status tone too; counting it would double every warning.
+  const warningRows = items.filter(
+    (item) => item.tone === 'warning' && item.id !== 'snapshot:status'
+  ).length
   const message =
     state === 'needs-config'
       ? t(locale, 'snapshot.expiredMessage')
       : state === 'warning'
         ? t(locale, 'snapshot.warnMessage', {
-            count: attention || items.filter((item) => item.tone === 'warning').length,
+            count: attention || warningRows,
             enabled: num(data, ['enabled_count'])
           })
         : state === 'ok'

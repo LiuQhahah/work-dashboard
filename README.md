@@ -24,7 +24,7 @@ The UI follows Orca's language — English or Chinese.
 
 ## Requirements
 
-Orca 1.4.246 or newer (the panel uses the components catalog). No build step, no dependencies to
+Orca 1.4.248 or newer (the panel uses the components catalog). No build step, no dependencies to
 install: Orca compiles the TSX and runs the worker itself.
 
 ## Install

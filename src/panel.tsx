@@ -31,7 +31,14 @@ import {
   type PanelContext
 } from 'orca'
 import { localeFrom, t, type Locale, type MessageKey } from './i18n'
-import type { Dashboard, DashboardConfig, DeviceLogin, FeedItem, SourceId } from './protocol'
+import type {
+  ConfigInput,
+  Dashboard,
+  DashboardConfig,
+  DeviceLogin,
+  FeedItem,
+  SourceId
+} from './protocol'
 
 const dashboard = atom<Dashboard | null>(null)
 const config = atom<DashboardConfig | null>(null)
@@ -122,21 +129,24 @@ async function save(): Promise<void> {
   set(saving, true)
   set(error, '')
   try {
-    const answer = await plugin.request(
-      'config.save',
-      {
-        jiraBaseUrl: read(jiraBaseUrl),
-        jiraEmail: read(jiraEmail),
-        jiraToken: read(jiraToken),
-        graphToken: read(graphToken),
-        graphTenant: read(graphTenant) || undefined,
-        graphClientId: read(graphClientId) || undefined,
-        graphClientSecret: read(graphClientSecret),
-        graphUser: read(graphUser) || undefined,
-        snapshotPath: read(snapshotPath)
-      },
-      { timeoutMs: 90_000 }
-    )
+    const payload: ConfigInput = {
+      jiraBaseUrl: read(jiraBaseUrl),
+      jiraEmail: read(jiraEmail),
+      graphTenant: read(graphTenant) || undefined,
+      graphClientId: read(graphClientId) || undefined,
+      graphUser: read(graphUser) || undefined,
+      snapshotPath: read(snapshotPath)
+    }
+    // An empty field means "unchanged", never "delete": the placeholders promise that.
+    const secrets: readonly [string, 'jiraToken' | 'graphToken' | 'graphClientSecret'][] = [
+      [read(jiraToken), 'jiraToken'],
+      [read(graphToken), 'graphToken'],
+      [read(graphClientSecret), 'graphClientSecret']
+    ]
+    for (const [value, field] of secrets) {
+      if (value.trim() !== '') payload[field] = value
+    }
+    const answer = await plugin.request('config.save', payload, { timeoutMs: 90_000 })
     set(config, answer.config)
     set(dashboard, answer.dashboard)
     set(jiraToken, '')
@@ -151,7 +161,7 @@ async function save(): Promise<void> {
 
 async function pollLogin(): Promise<void> {
   try {
-    const answer = await plugin.request('graph.pollLogin', undefined, { timeoutMs: 40_000 })
+    const answer = await plugin.request('graph.pollLogin', { locale: lang() }, { timeoutMs: 40_000 })
     if (answer.status === 'pending') {
       set(loginMessage, t(lang(), 'settings.waiting'))
       return
@@ -164,9 +174,11 @@ async function pollLogin(): Promise<void> {
       if (answer.dashboard) set(dashboard, answer.dashboard)
       return
     }
+    set(login, null)
     set(loginMessage, answer.message ?? '')
   } catch (failure) {
     stopPolling()
+    set(login, null)
     set(loginMessage, failure instanceof Error ? failure.message : String(failure))
   }
 }
@@ -175,7 +187,7 @@ async function beginLogin(): Promise<void> {
   set(loginMessage, '')
   set(polling, true)
   try {
-    const started = await plugin.request('graph.beginLogin', undefined, { timeoutMs: 40_000 })
+    const started = await plugin.request('graph.beginLogin', { locale: lang() }, { timeoutMs: 40_000 })
     set(login, started)
     set(loginMessage, t(lang(), 'settings.waiting'))
     stopPolling()
@@ -184,6 +196,27 @@ async function beginLogin(): Promise<void> {
   } catch (failure) {
     set(polling, false)
     set(loginMessage, failure instanceof Error ? failure.message : String(failure))
+  }
+}
+
+async function clearTokens(): Promise<void> {
+  set(saving, true)
+  set(error, '')
+  try {
+    const answer = await plugin.request(
+      'config.save',
+      { jiraToken: '', graphToken: '', graphClientSecret: '' },
+      { timeoutMs: 90_000 }
+    )
+    set(config, answer.config)
+    set(dashboard, answer.dashboard)
+    set(jiraToken, '')
+    set(graphToken, '')
+    set(graphClientSecret, '')
+  } catch (failure) {
+    set(error, failure instanceof Error ? failure.message : String(failure))
+  } finally {
+    set(saving, false)
   }
 }
 
@@ -497,6 +530,9 @@ function Settings() {
         </Button>
         <Button variant="ghost" onPress={() => void loadConfig()}>
           {t(language, 'settings.reset')}
+        </Button>
+        <Button variant="ghost" tone="danger" onPress={() => void clearTokens()} disabled={busy}>
+          {t(language, 'settings.clearTokens')}
         </Button>
       </Row>
     </Stack>
