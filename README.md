@@ -4,6 +4,8 @@ An [Orca](https://www.onorca.dev) plugin: one sidebar panel that collects the th
 every morning — Jira, mail, Teams, a health snapshot from your own check script, and what Orca's
 own agents and automations are doing — into a single screen.
 
+![Work Dashboard](docs/screenshot.png)
+
 Everything stays on your machine. Credentials live in Orca's encrypted secrets file, and the
 worker only reads the sources you configure.
 
@@ -87,6 +89,11 @@ The simple one — anything can produce this:
 `alarms` and `findings` is also understood, for checks that already emit one.
 
 Leave the path empty and the card hides itself behind a one-line setup hint.
+
+## Contributing
+
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the checks to run
+and how to add a source. `examples/snapshot.json` is a minimal snapshot for the Service Health card.
 
 ## Design
 

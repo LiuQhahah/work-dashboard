@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "work-dashboard",
   "name": "Work Dashboard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One panel for your day: Jira, mail, Teams, a local snapshot and Orca's own agents and automations.",
   "engines": {
     "orca": ">=1.4.248"

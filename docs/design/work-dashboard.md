@@ -114,8 +114,13 @@ plus a monthly quota. A card that always errors is worse than no card.
 - `orca plugin shot` — a PNG of the loaded panel, with its runtime errors listed.
 - A live run against real Jira, Graph and Orca state before release.
 
-## Open questions
+## Release decisions
 
-- Where the release lives: GitHub public repo, tag `v0.1.0`, topic `orca-plugin`.
-- Whether to ship a screenshot in the README (needs a machine whose panel is not the author's).
-- Whether CI should run `validate` and `test` on push, and on which runner the Orca CLI exists.
+- **Where it lives.** GitHub public repo, tags `v0.1.x`, topic `orca-plugin`.
+- **Screenshot.** Shipped, rendered from a synthetic dashboard so no real ticket, subject or chat
+  reaches the repository. The fixture is not part of the plugin.
+- **CI.** None. `orca plugin validate` and `orca plugin test` both need the Orca app, which is a
+  desktop install; a workflow that fakes them would assert nothing. `CONTRIBUTING.md` asks
+  contributors to run all three locally instead.
+- **Maintenance.** Issues and pull requests are accepted; `CONTRIBUTING.md` lists the checks and
+  the steps to add a source.

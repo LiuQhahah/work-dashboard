@@ -1,0 +1,31 @@
+{
+  "status": "OK",
+  "generated_at": "2026-12-07T03:33:54Z",
+  "summary": "6 services enabled",
+  "items": [
+    {
+      "title": "cron ran 6 companies",
+      "detail": "last run 01:52Z · 0 failed",
+      "tone": "success",
+      "meta": "Last cron run"
+    },
+    {
+      "title": "worker · 45 users in scope",
+      "detail": "sent 0 / failed 0 · errors 0",
+      "tone": "neutral",
+      "meta": "Last 24h"
+    },
+    {
+      "title": "next reminder 2026-12-18 · acme-company-1",
+      "detail": "in 11 days",
+      "tone": "neutral",
+      "meta": "From start date + interval"
+    },
+    {
+      "title": "one queue is backing up",
+      "detail": "DLQ depth 12",
+      "tone": "warning",
+      "meta": "Needs attention"
+    }
+  ]
+}
