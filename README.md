@@ -22,6 +22,11 @@ never the panel. The dashboard caches for 3 minutes and refreshes every 5 minute
 
 The UI follows Orca's language — English or Chinese.
 
+## Requirements
+
+Orca 1.4.246 or newer (the panel uses the components catalog). No build step, no dependencies to
+install: Orca compiles the TSX and runs the worker itself.
+
 ## Install
 
 ```sh
@@ -82,6 +87,12 @@ The simple one — anything can produce this:
 `alarms` and `findings` is also understood, for checks that already emit one.
 
 Leave the path empty and the card hides itself behind a one-line setup hint.
+
+## Design
+
+`docs/design/work-dashboard.md` records why the plugin is shaped the way it is: the three-layer
+split, one adapter per source, delegated auth before app credentials, and the decisions that were
+rejected along the way.
 
 ## Development
 
