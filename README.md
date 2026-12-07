@@ -30,13 +30,13 @@ install: Orca compiles the TSX and runs the worker itself.
 ## Install
 
 ```sh
-orca plugin install <owner>/work-dashboard
+orca plugin install LiuQhahah/work-dashboard
 ```
 
 Or load a checkout as a development folder:
 
 ```sh
-git clone https://github.com/<owner>/work-dashboard
+git clone https://github.com/LiuQhahah/work-dashboard
 cd work-dashboard
 orca plugin dev load .
 ```
@@ -141,7 +141,7 @@ agent / 定时任务聚合成一屏，按来源分卡片，点条目直接打开
 安装：
 
 ```sh
-orca plugin install <owner>/work-dashboard
+orca plugin install LiuQhahah/work-dashboard
 # 或本地开发
 orca plugin dev load .
 ```
