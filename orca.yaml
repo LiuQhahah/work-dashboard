@@ -1,0 +1,5 @@
+scripts:
+  setup: |
+    orca plugin validate .
+  archive: |
+    rm -rf .orca
